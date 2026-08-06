@@ -1,0 +1,2 @@
+# pingAC
+skrypt do monitorowania
