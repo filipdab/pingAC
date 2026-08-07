@@ -25,3 +25,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable ac-check.service
 sudo systemctl start ac-check.service
 systemctl status ac-check.service
+
+
+
+
+sudo systemctl restart ac-check.service
