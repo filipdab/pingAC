@@ -1,0 +1,16 @@
+[Unit]
+Description=pingAC - monitoring zasilania (ping kamery)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=filip
+WorkingDirectory=/home/filip/pingAC
+Environment=PINGAC_MAIL_PASSWORD=WSTAW_TUTAJ_HASLO_APLIKACJI
+ExecStart=/usr/bin/python3 /home/filip/pingAC/AC.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

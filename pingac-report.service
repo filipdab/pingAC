@@ -1,0 +1,9 @@
+[Unit]
+Description=pingAC - generowanie i wysylka miesiecznego raportu PDF
+
+[Service]
+Type=oneshot
+User=filip
+WorkingDirectory=/home/filip/pingAC
+Environment=PINGAC_MAIL_PASSWORD=WSTAW_TUTAJ_HASLO_APLIKACJI
+ExecStart=/usr/bin/python3 /home/filip/pingAC/monthly_report.py

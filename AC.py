@@ -1,39 +1,63 @@
 #!/usr/bin/env python3
 
 import os
+import csv
 import time
 import subprocess
 import smtplib
+import logging
 from datetime import datetime
 from email.mime.text import MIMEText
 
+# ===================== KONFIGURACJA =====================
+# Dane logowania do maila (Gmail wymaga "hasła aplikacji", nie zwykłego hasła)
 SMTP_SERVER = "smtp.gmail.com"
 SMTP_PORT = 587
 USERNAME = "nadawca@gmail.com"
-PASSWORD = ""
-
+PASSWORD = os.environ.get("PINGAC_MAIL_PASSWORD", "")  # patrz opis konfiguracji poniżej
 TO = "filipdab@gmail.com"
 
+# Adres IP urządzenia pingowanego (kamera nie będąca pod UPS)
 HOST = "192.168.1.112"
-STATE = "/tmp/internet_down"
 
-FAIL_LIMIT = 3
+# Katalog roboczy skryptu
+BASE_DIR = "/home/filip/pingAC"
+
+STATE = os.path.join(BASE_DIR, "internet_down")        # plik ze stanem trwającej awarii
+OUTAGE_LOG = os.path.join(BASE_DIR, "outages.csv")      # historia awarii (CSV)
+LOG_FILE = os.path.join(BASE_DIR, "pingAC.log")         # log działania skryptu
+
+FAIL_LIMIT = 3           # ile kolejnych nieudanych pingów zanim uznamy awarię
+SLEEP_SECONDS = 15       # co ile sekund pingujemy
+# ==========================================================
+
 failed_checks = 0
+
+os.makedirs(BASE_DIR, exist_ok=True)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+    handlers=[
+        logging.StreamHandler(),
+        logging.FileHandler(LOG_FILE),
+    ],
+)
+
+CSV_HEADER = ["start", "koniec", "status", "czas_trwania_minuty"]
 
 
 def send_mail(subject, body):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
     body = f"""
 {body}
-
 -------------------------
 Data i czas zdarzenia:
 {timestamp}
 -------------------------
 Monitoring Raspberry Pi
 """
-
     msg = MIMEText(body)
     msg["Subject"] = subject
     msg["From"] = USERNAME
@@ -45,34 +69,78 @@ Monitoring Raspberry Pi
         server.send_message(msg)
 
 
-while True:
+def ensure_csv_header():
+    if not os.path.exists(OUTAGE_LOG):
+        with open(OUTAGE_LOG, "w", newline="") as f:
+            csv.writer(f).writerow(CSV_HEADER)
+
+
+def log_outage_start(start_str):
+    """Dopisuje wiersz 'wstępny' - awaria wykryta, jeszcze trwa."""
+    ensure_csv_header()
+    with open(OUTAGE_LOG, "a", newline="") as f:
+        csv.writer(f).writerow([start_str, "", "TRWA", ""])
+
+
+def log_outage_end(start_str, end_str, duration):
+    """Znajduje wstępny wiersz tej awarii (po start_str, status TRWA) i uzupełnia go."""
+    ensure_csv_header()
+
+    with open(OUTAGE_LOG, "r", newline="") as f:
+        rows = list(csv.reader(f))
+
+    duration_minutes = round(duration.total_seconds() / 60, 2)
+    updated = False
+
+    for row in rows:
+        if len(row) >= 3 and row[0] == start_str and row[2] == "TRWA":
+            row[1] = end_str
+            row[2] = "ZAKONCZONA"
+            if len(row) >= 4:
+                row[3] = duration_minutes
+            else:
+                row.append(duration_minutes)
+            updated = True
+            break
+
+    if not updated:
+        # awaryjnie, gdyby coś nie zagrało - dopisz nowy pełny wiersz
+        rows.append([start_str, end_str, "ZAKONCZONA", duration_minutes])
+
+    with open(OUTAGE_LOG, "w", newline="") as f:
+        csv.writer(f).writerows(rows)
+
+
+def check_once():
+    global failed_checks
 
     ping = subprocess.run(
         ["ping", "-c", "3", "-W", "2", HOST],
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL
+        stderr=subprocess.DEVNULL,
     )
-
     now = datetime.now()
 
     if ping.returncode == 0:
-
         # Urządzenie odpowiada - zerujemy licznik błędów
         failed_checks = 0
 
         if os.path.exists(STATE):
-
             with open(STATE, "r") as f:
                 outage_start = f.read().strip()
 
             if outage_start:
-                outage_time = datetime.strptime(
-                    outage_start,
-                    "%Y-%m-%d %H:%M:%S"
-                )
-
+                outage_time = datetime.strptime(outage_start, "%Y-%m-%d %H:%M:%S")
                 duration = now - outage_time
+                now_str = now.strftime("%Y-%m-%d %H:%M:%S")
 
+                # uzupełnienie wpisu w CSV (koniec + czas trwania)
+                try:
+                    log_outage_end(outage_start, now_str, duration)
+                except Exception as e:
+                    logging.error(f"Błąd aktualizacji pliku awarii: {e}")
+
+                # mail informujący o powrocie zasilania
                 try:
                     send_mail(
                         "INFO - prąd wrócił",
@@ -83,53 +151,66 @@ Początek awarii:
 {outage_start}
 
 Powrót zasilania:
-{now.strftime("%Y-%m-%d %H:%M:%S")}
+{now_str}
 
 Czas trwania awarii:
 {duration}
-"""
+""",
                     )
-
                 except Exception as e:
-                    print(f"Błąd wysyłania e-maila: {e}")
+                    logging.error(f"Błąd wysyłania e-maila: {e}")
+
+                logging.info(f"Zasilanie wróciło. Awaria trwała {duration}.")
 
             os.remove(STATE)
-
     else:
-
         # Brak odpowiedzi - zwiększamy licznik
         failed_checks += 1
+        logging.warning(f"Brak odpowiedzi ({failed_checks}/{FAIL_LIMIT})")
 
-        print(
-            f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] "
-            f"Brak odpowiedzi ({failed_checks}/{FAIL_LIMIT})"
-        )
-
-        # Alarm dopiero po 3 kolejnych nieudanych testach
+        # Alarm dopiero po kilku kolejnych nieudanych testach
         if failed_checks >= FAIL_LIMIT and not os.path.exists(STATE):
-
             outage_start = now.strftime("%Y-%m-%d %H:%M:%S")
+
+            # wpis wstępny do CSV - awaria wykryta, jeszcze trwa
+            try:
+                log_outage_start(outage_start)
+            except Exception as e:
+                logging.error(f"Błąd zapisu wstępnego wpisu awarii: {e}")
 
             try:
                 send_mail(
                     "ALERT - Brak prądu",
                     f"""
 Brak odpowiedzi z {HOST}.
-
 Prawdopodobny zanik zasilania.
 
 Zasilanie nie odpowiadało przez
-co najmniej {FAIL_LIMIT * 15} sekund.
+co najmniej {FAIL_LIMIT * SLEEP_SECONDS} sekund.
 
 Czas rozpoczęcia:
 {outage_start}
-"""
+""",
                 )
-
             except Exception as e:
-                print(f"Błąd wysyłania e-maila: {e}")
+                logging.error(f"Błąd wysyłania e-maila: {e}")
 
             with open(STATE, "w") as f:
                 f.write(outage_start)
 
-    time.sleep(15)
+            logging.info(f"Zarejestrowano początek awarii: {outage_start}")
+
+
+def main():
+    logging.info("Start monitoringu zasilania (ping AC.py)")
+    while True:
+        try:
+            check_once()
+        except Exception as e:
+            # żeby jeden nieoczekiwany błąd nie ubił całej pętli monitorującej
+            logging.error(f"Nieoczekiwany błąd w pętli głównej: {e}")
+        time.sleep(SLEEP_SECONDS)
+
+
+if __name__ == "__main__":
+    main()

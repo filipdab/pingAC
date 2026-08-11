@@ -1,0 +1,9 @@
+[Unit]
+Description=Uruchamia pingac-report.service 1. dnia kazdego miesiaca
+
+[Timer]
+OnCalendar=*-*-01 06:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
