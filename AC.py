@@ -17,6 +17,9 @@ TO = "filipdab@gmail.com"
 HOST = "192.168.1.112"
 STATE = "/tmp/internet_down"
 
+FAIL_LIMIT = 3
+failed_checks = 0
+
 
 def send_mail(subject, body):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -54,22 +57,26 @@ while True:
 
     if ping.returncode == 0:
 
+        # Urządzenie odpowiada - zerujemy licznik błędów
+        failed_checks = 0
+
         if os.path.exists(STATE):
 
             with open(STATE, "r") as f:
                 outage_start = f.read().strip()
 
-            outage_time = datetime.strptime(
-                outage_start,
-                "%Y-%m-%d %H:%M:%S"
-            )
+            if outage_start:
+                outage_time = datetime.strptime(
+                    outage_start,
+                    "%Y-%m-%d %H:%M:%S"
+                )
 
-            duration = now - outage_time
+                duration = now - outage_time
 
-            try:
-                send_mail(
-                    "INFO - prąd wrócił",
-                    f"""
+                try:
+                    send_mail(
+                        "INFO - prąd wrócił",
+                        f"""
 Zasilanie zostało przywrócone.
 
 Początek awarii:
@@ -81,16 +88,25 @@ Powrót zasilania:
 Czas trwania awarii:
 {duration}
 """
-                )
+                    )
 
-            except Exception as e:
-                print(f"Błąd wysyłania e-maila: {e}")
+                except Exception as e:
+                    print(f"Błąd wysyłania e-maila: {e}")
 
             os.remove(STATE)
 
     else:
 
-        if not os.path.exists(STATE):
+        # Brak odpowiedzi - zwiększamy licznik
+        failed_checks += 1
+
+        print(
+            f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] "
+            f"Brak odpowiedzi ({failed_checks}/{FAIL_LIMIT})"
+        )
+
+        # Alarm dopiero po 3 kolejnych nieudanych testach
+        if failed_checks >= FAIL_LIMIT and not os.path.exists(STATE):
 
             outage_start = now.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -101,6 +117,10 @@ Czas trwania awarii:
 Brak odpowiedzi z {HOST}.
 
 Prawdopodobny zanik zasilania.
+
+Zasilanie nie odpowiadało przez
+co najmniej {FAIL_LIMIT * 15} sekund.
+
 Czas rozpoczęcia:
 {outage_start}
 """
