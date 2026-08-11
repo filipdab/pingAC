@@ -35,6 +35,9 @@ from reportlab.lib import colors
 from reportlab.lib.units import cm
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from email.header import Header
 
 # ===================== KONFIGURACJA =====================
 SMTP_SERVER = "smtp.gmail.com"
@@ -49,6 +52,21 @@ REPORTS_DIR = os.path.join(BASE_DIR, "raporty")
 # ==========================================================
 
 os.makedirs(REPORTS_DIR, exist_ok=True)
+
+# ---- Font z polskimi znakami (Helvetica domyślnie ich nie ma) ----
+# Wymaga pakietu fonts-dejavu-core: sudo apt install fonts-dejavu-core
+DEJAVU_REGULAR = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+DEJAVU_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+if os.path.exists(DEJAVU_REGULAR) and os.path.exists(DEJAVU_BOLD):
+    pdfmetrics.registerFont(TTFont("DejaVuSans", DEJAVU_REGULAR))
+    pdfmetrics.registerFont(TTFont("DejaVuSans-Bold", DEJAVU_BOLD))
+    FONT_NORMAL = "DejaVuSans"
+    FONT_BOLD = "DejaVuSans-Bold"
+else:
+    # fallback - polskie znaki mogą się nie wyświetlić poprawnie
+    FONT_NORMAL = "Helvetica"
+    FONT_BOLD = "Helvetica-Bold"
 
 
 def parse_args():
@@ -107,6 +125,8 @@ def load_outages_in_range(start, end):
 def build_pdf(start, end, rows, output_path):
     label = f"{start.strftime('%Y-%m-%d')} — {end.strftime('%Y-%m-%d')}"
     styles = getSampleStyleSheet()
+    styles["Title"].fontName = FONT_BOLD
+    styles["Normal"].fontName = FONT_NORMAL
 
     doc = SimpleDocTemplate(
         output_path,
@@ -163,7 +183,8 @@ def build_pdf(start, end, rows, output_path):
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2E3440")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTNAME", (0, 0), (-1, 0), FONT_BOLD),
+        ("FONTNAME", (0, 1), (-1, -1), FONT_NORMAL),
         ("FONTSIZE", (0, 0), (-1, -1), 9),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F2F2F2")]),
@@ -181,14 +202,15 @@ def send_report_mail(pdf_path, start, end):
     label = f"{start.strftime('%Y-%m-%d')} — {end.strftime('%Y-%m-%d')}"
 
     msg = MIMEMultipart()
-    msg["Subject"] = f"Raport zasilania (na żądanie) — {label}"
+    msg["Subject"] = Header(f"Raport zasilania (na żądanie) — {label}", "utf-8")
     msg["From"] = USERNAME
     msg["To"] = TO
 
     body = MIMEText(
         f"W załączniku raport PDF z awariami zasilania za okres {label}.\n\n"
         f"Wygenerowano ręcznie (send_report_now.py).\n\n"
-        f"Monitoring Raspberry Pi"
+        f"Monitoring Raspberry Pi",
+        _charset="utf-8",
     )
     msg.attach(body)
 
