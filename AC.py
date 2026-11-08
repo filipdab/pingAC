@@ -17,8 +17,8 @@ USERNAME = os.environ.get("PINGAC_MAIL_FROM", "")  # adres Gmail nadawcy
 PASSWORD = os.environ.get("PINGAC_MAIL_PASSWORD", "")  # patrz opis konfiguracji poniżej
 TO = "filipdab@gmail.com"
 
-# Adres IP urządzenia pingowanego (kamera nie będąca pod UPS)
-HOST = "192.168.1.112"
+# Adres IP urządzenia pingowanego (MikroTik nie będący pod UPS)
+HOST = "192.168.1.93"
 
 # Katalog roboczy skryptu
 BASE_DIR = "/home/filip/pingAC"
