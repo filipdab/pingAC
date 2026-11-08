@@ -75,14 +75,14 @@ Na górze `AC.py`, `monthly_report.py` i `send_report_now.py` sprawdź/ustaw:
 
 | Zmienna | Znaczenie |
 |---|---|
-| `USERNAME` | adres Gmail, z którego wysyłane są maile |
+| `USERNAME` | adres Gmail nadawcy — czytany ze zmiennej `PINGAC_MAIL_FROM` (krok 6.2) |
 | `TO` | adres, na który mają przychodzić powiadomienia i raporty |
 | `HOST` | IP monitorowanego urządzenia (tylko w `AC.py`) |
 | `BASE_DIR` | katalog roboczy — domyślnie `/home/filip/pingAC` |
 | `FAIL_LIMIT` | ile kolejnych nieudanych pingów = awaria (domyślnie 3) |
 | `SLEEP_SECONDS` | co ile sekund pingować (domyślnie 15) |
 
-Hasło **nie** jest wpisywane w kodzie — patrz krok 6.2.
+Adres nadawcy i hasło **nie** są wpisywane w kodzie — patrz krok 6.2.
 
 ## 6. Uruchomienie jako usługi systemd
 
@@ -92,9 +92,10 @@ Hasło **nie** jest wpisywane w kodzie — patrz krok 6.2.
 sudo cp pingac.service pingac-report.service pingac-report.timer /etc/systemd/system/
 ```
 
-### 6.2. Wpisz hasło aplikacji do plików usług
+### 6.2. Wpisz adres nadawcy i hasło aplikacji do plików usług
 
-Otwórz oba pliki i podmień `WSTAW_TUTAJ_HASLO_APLIKACJI` na prawdziwe hasło aplikacji:
+Otwórz oba pliki i podmień `WSTAW_TUTAJ_ADRES_NADAWCY@gmail.com` na adres Gmail nadawcy
+oraz `WSTAW_TUTAJ_HASLO_APLIKACJI` na prawdziwe hasło aplikacji:
 
 ```bash
 sudo nano /etc/systemd/system/pingac.service
@@ -104,6 +105,7 @@ sudo nano /etc/systemd/system/pingac-report.service
 Linia musi wyglądać dokładnie tak (bez spacji w haśle, bez cudzysłowów wewnątrz,
 w jednej linii):
 ```ini
+Environment=PINGAC_MAIL_FROM=twoj.adres@gmail.com
 Environment=PINGAC_MAIL_PASSWORD=abcdefghijklmnop
 ```
 
@@ -168,23 +170,23 @@ w zmiennej środowiskowej):
 cd /home/filip/pingAC
 
 # domyślnie: od 1. dnia bieżącego miesiąca do teraz
-PINGAC_MAIL_PASSWORD="twoje_haslo_aplikacji" python3 send_report_now.py
+PINGAC_MAIL_FROM="twoj.adres@gmail.com" PINGAC_MAIL_PASSWORD="twoje_haslo_aplikacji" python3 send_report_now.py
 
 # konkretny zakres dat (włącznie)
-PINGAC_MAIL_PASSWORD="twoje_haslo_aplikacji" python3 send_report_now.py --od 2026-08-01 --do 2026-08-15
+PINGAC_MAIL_FROM="twoj.adres@gmail.com" PINGAC_MAIL_PASSWORD="twoje_haslo_aplikacji" python3 send_report_now.py --od 2026-08-01 --do 2026-08-15
 
 # cały wskazany miesiąc, np. lipiec
-PINGAC_MAIL_PASSWORD="twoje_haslo_aplikacji" python3 send_report_now.py --miesiac 2026-07
+PINGAC_MAIL_FROM="twoj.adres@gmail.com" PINGAC_MAIL_PASSWORD="twoje_haslo_aplikacji" python3 send_report_now.py --miesiac 2026-07
 
 # tylko wygeneruj PDF, bez wysyłki maila (podgląd lokalny)
-PINGAC_MAIL_PASSWORD="twoje_haslo_aplikacji" python3 send_report_now.py --bez-mailu
+PINGAC_MAIL_FROM="twoj.adres@gmail.com" PINGAC_MAIL_PASSWORD="twoje_haslo_aplikacji" python3 send_report_now.py --bez-mailu
 ```
 
 PDF trafia do tego samego katalogu `raporty/`, z nazwą
 `raport_recznie_OD_DO.pdf` — nie nadpisuje automatycznych raportów miesięcznych.
 
-Jeśli hasło jest już ustawione globalnie (np. masz `export PINGAC_MAIL_PASSWORD=...`
-w `~/.bashrc`), możesz pominąć `PINGAC_MAIL_PASSWORD="..."` przed komendą.
+Jeśli zmienne są już ustawione globalnie (np. masz `export PINGAC_MAIL_FROM=...` i
+`export PINGAC_MAIL_PASSWORD=...` w `~/.bashrc`), możesz je pominąć przed komendą.
 
 ---
 

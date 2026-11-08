@@ -29,7 +29,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 # ===================== KONFIGURACJA =====================
 SMTP_SERVER = "smtp.gmail.com"
 SMTP_PORT = 587
-USERNAME = "nadawca@gmail.com"
+USERNAME = os.environ.get("PINGAC_MAIL_FROM", "")  # adres Gmail nadawcy
 PASSWORD = os.environ.get("PINGAC_MAIL_PASSWORD", "")
 TO = "filipdab@gmail.com"
 

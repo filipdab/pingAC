@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=simple
 User=filip
 WorkingDirectory=/home/filip/pingAC
+Environment=PINGAC_MAIL_FROM=WSTAW_TUTAJ_ADRES_NADAWCY@gmail.com
 Environment=PINGAC_MAIL_PASSWORD=WSTAW_TUTAJ_HASLO_APLIKACJI
 ExecStart=/usr/bin/python3 /home/filip/pingAC/AC.py
 Restart=always
