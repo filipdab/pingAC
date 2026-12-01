@@ -19,6 +19,7 @@ TO = "filipdab@gmail.com"
 
 # Adres IP urządzenia pingowanego (MikroTik nie będący pod UPS)
 HOST = "192.168.1.93"
+HOST_NAME = "MikroTik w Salonie"   # nazwa urządzenia widoczna w powiadomieniach
 
 # Katalog roboczy skryptu
 BASE_DIR = "/home/filip/pingAC"
@@ -53,13 +54,16 @@ def send_mail(subject, body):
     body = f"""
 {body}
 -------------------------
+Monitorowane urządzenie:
+{HOST_NAME}, IP {HOST}
+-------------------------
 Data i czas zdarzenia:
 {timestamp}
 -------------------------
 Monitoring Raspberry Pi
 """
     msg = MIMEText(body)
-    msg["Subject"] = subject
+    msg["Subject"] = f"{subject} - {HOST_NAME} ({HOST})"
     msg["From"] = USERNAME
     msg["To"] = TO
 
@@ -80,6 +84,32 @@ def log_outage_start(start_str):
     ensure_csv_header()
     with open(OUTAGE_LOG, "a", newline="") as f:
         csv.writer(f).writerow([start_str, "", "TRWA", ""])
+
+
+def _write_atomic(path, write_fn):
+    """Zapis przez plik tymczasowy + fsync + rename, żeby reset Pi w trakcie
+    zapisu (zanik prądu) nie zostawił uciętego/pustego pliku."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", newline="") as f:
+        write_fn(f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    _fsync_dir(os.path.dirname(path))
+
+
+def _fsync_dir(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def clear_state():
+    if os.path.exists(STATE):
+        os.remove(STATE)
+        _fsync_dir(BASE_DIR)
 
 
 def log_outage_end(start_str, end_str, duration):
@@ -104,11 +134,14 @@ def log_outage_end(start_str, end_str, duration):
             break
 
     if not updated:
-        # awaryjnie, gdyby coś nie zagrało - dopisz nowy pełny wiersz
+        if any(len(row) >= 3 and row[0] == start_str and row[2] == "ZAKONCZONA" for row in rows):
+            # Awaria już zamknięta - plik stanu przetrwał reset Pi. Nie dublujemy wpisu.
+            logging.warning(f"Awaria {start_str} jest już zamknięta w CSV - pomijam ponowny zapis.")
+            return
+        # awaryjnie, gdyby wiersza TRWA nie było wcale - dopisz nowy pełny wiersz
         rows.append([start_str, end_str, "ZAKONCZONA", duration_minutes])
 
-    with open(OUTAGE_LOG, "w", newline="") as f:
-        csv.writer(f).writerows(rows)
+    _write_atomic(OUTAGE_LOG, lambda f: csv.writer(f).writerows(rows))
 
 
 def check_once():
@@ -140,6 +173,10 @@ def check_once():
                 except Exception as e:
                     logging.error(f"Błąd aktualizacji pliku awarii: {e}")
 
+                # stan czyścimy PRZED mailem: wysyłka bez internetu wisi do timeoutu,
+                # a reset Pi w tym oknie zostawiał plik stanu -> zdublowana awaria
+                clear_state()
+
                 # mail informujący o powrocie zasilania
                 try:
                     send_mail(
@@ -162,7 +199,7 @@ Czas trwania awarii:
 
                 logging.info(f"Zasilanie wróciło. Awaria trwała {duration}.")
 
-            os.remove(STATE)
+            clear_state()
     else:
         # Brak odpowiedzi - zwiększamy licznik
         failed_checks += 1
@@ -178,11 +215,13 @@ Czas trwania awarii:
             except Exception as e:
                 logging.error(f"Błąd zapisu wstępnego wpisu awarii: {e}")
 
+            _write_atomic(STATE, lambda f: f.write(outage_start))
+
             try:
                 send_mail(
                     "ALERT - Brak prądu",
                     f"""
-Brak odpowiedzi z {HOST}.
+Brak odpowiedzi z {HOST_NAME} ({HOST}).
 Prawdopodobny zanik zasilania.
 
 Zasilanie nie odpowiadało przez
@@ -194,9 +233,6 @@ Czas rozpoczęcia:
                 )
             except Exception as e:
                 logging.error(f"Błąd wysyłania e-maila: {e}")
-
-            with open(STATE, "w") as f:
-                f.write(outage_start)
 
             logging.info(f"Zarejestrowano początek awarii: {outage_start}")
 

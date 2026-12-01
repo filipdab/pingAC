@@ -1,6 +1,6 @@
-# pingAC — monitoring zasilania (ping kamery bez UPS)
+# pingAC — monitoring zasilania (ping MikroTika bez UPS)
 
-Monitoruje urządzenie w sieci lokalnej (kamerę niepodłączoną do UPS). Gdy przestaje
+Monitoruje urządzenie w sieci lokalnej (MikroTik w salonie, 192.168.1.93, niepodłączony do UPS). Gdy przestaje
 odpowiadać na ping, wysyła mail o zaniku zasilania. Gdy wraca — mail o powrocie i
 zapis awarii do `outages.csv`. Raz w miesiącu automatycznie generowany i wysyłany
 jest raport PDF z zestawieniem wszystkich awarii. Raport można też wygenerować
@@ -13,6 +13,7 @@ i wysłać ręcznie w dowolnym momencie.
 | `AC.py` | główny skrypt — pinguje urządzenie w pętli, wysyła alerty, loguje awarie |
 | `monthly_report.py` | generuje raport PDF za **poprzedni miesiąc** i wysyła go mailem (uruchamiany automatycznie przez timer) |
 | `send_report_now.py` | generuje i wysyła raport PDF **na żądanie**, za dowolny okres (patrz punkt 7) |
+| `raport_pdf.py` | wspólny kod raportów PDF (wczytanie awarii, podsumowanie, tabela) — importowany przez oba skrypty raportów |
 | `pingac.service` | usługa systemd uruchamiająca `AC.py` w tle, na stałe |
 | `pingac-report.service` | usługa systemd uruchamiająca `monthly_report.py` (jednorazowo, na żądanie timera) |
 | `pingac-report.timer` | timer systemd — odpala `pingac-report.service` 1. dnia każdego miesiąca |
@@ -35,7 +36,7 @@ mkdir -p /home/filip/pingAC
 cd /home/filip/pingAC
 ```
 
-Skopiuj tutaj pliki `AC.py`, `monthly_report.py` oraz `send_report_now.py`
+Skopiuj tutaj pliki `AC.py`, `monthly_report.py`, `send_report_now.py` oraz `raport_pdf.py`
 (np. przez `scp`, `git clone` albo ręczne wklejenie).
 
 ## 3. Zależności
@@ -78,6 +79,7 @@ Na górze `AC.py`, `monthly_report.py` i `send_report_now.py` sprawdź/ustaw:
 | `USERNAME` | adres Gmail nadawcy — czytany ze zmiennej `PINGAC_MAIL_FROM` (krok 6.2) |
 | `TO` | adres, na który mają przychodzić powiadomienia i raporty |
 | `HOST` | IP monitorowanego urządzenia (tylko w `AC.py`) |
+| `HOST_NAME` | nazwa monitorowanego urządzenia widoczna w powiadomieniach (tylko w `AC.py`) |
 | `BASE_DIR` | katalog roboczy — domyślnie `/home/filip/pingAC` |
 | `FAIL_LIMIT` | ile kolejnych nieudanych pingów = awaria (domyślnie 3) |
 | `SLEEP_SECONDS` | co ile sekund pingować (domyślnie 15) |
@@ -197,6 +199,7 @@ Jeśli zmienne są już ustawione globalnie (np. masz `export PINGAC_MAIL_FROM=.
 ├── AC.py
 ├── monthly_report.py
 ├── send_report_now.py
+├── raport_pdf.py
 ├── outages.csv            # historia wszystkich awarii
 ├── pingAC.log              # log działania monitoringu
 ├── internet_down           # plik stanu trwającej awarii (istnieje tylko w trakcie awarii)

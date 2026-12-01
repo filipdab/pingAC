@@ -1,0 +1,7 @@
+# dane robocze tworzone na serwerze
+outages.csv
+pingAC.log
+internet_down
+*.tmp
+raporty/
+__pycache__/

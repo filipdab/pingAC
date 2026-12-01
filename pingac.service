@@ -1,5 +1,5 @@
 [Unit]
-Description=pingAC - monitoring zasilania (ping kamery)
+Description=pingAC - monitoring zasilania (ping MikroTika)
 After=network-online.target
 Wants=network-online.target
 
